@@ -1,0 +1,40 @@
+# et-device-packages-config.cmake
+# Meta-package that provides all ET device-side packages
+
+@PACKAGE_INIT@
+
+# Set up package paths
+set(ET_DEVICE_PACKAGES_CMAKE_DIR "@CMAKE_INSTALL_PREFIX@/share/cmake")
+set(ET_DEVICE_PACKAGES_INCLUDE_DIR "@CMAKE_INSTALL_PREFIX@/include")
+set(ET_DEVICE_PACKAGES_LIB_DIR "@CMAKE_INSTALL_PREFIX@/lib")
+
+# Add to CMAKE_PREFIX_PATH for package discovery
+list(PREPEND CMAKE_PREFIX_PATH "@CMAKE_INSTALL_PREFIX@")
+
+# Find all sub-packages
+find_package(esperantoTrace REQUIRED QUIET)
+find_package(etsoc_hal REQUIRED QUIET)
+find_package(et-common-libs REQUIRED QUIET)
+find_package(dnnLibrary REQUIRED QUIET)
+find_package(gp-sdk REQUIRED QUIET)
+
+# Set up imported targets and variables
+set(ET_DEVICE_PACKAGES_TARGETS
+    esperantoTrace::esperantoTrace
+    etsoc_hal::etsoc_hal
+    et-common-libs::cm-umode
+    dnnLibrary::dnnLibrary
+    gp-sdk::etsoc_crt0
+    gp-sdk::etgcc
+    gp-sdk::etm
+    gp-sdk::libcpp_throw_stub
+    gp-sdk::libc_stub
+)
+
+# Mark as found
+set(et-device-packages_FOUND TRUE)
+
+# Provide toolchain file location
+set(ET_DEVICE_RISCV_TOOLCHAIN "@CMAKE_INSTALL_PREFIX@/share/cmake/riscv-toolchain.cmake")
+
+message(STATUS "Found et-device-packages: all ET device packages available")

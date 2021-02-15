@@ -1,0 +1,60 @@
+# GP-SDK imported targets configuration
+# This file defines imported targets for all GP-SDK libraries
+
+# Prevent multiple inclusion
+if(TARGET gp-sdk::etsoc_crt0)
+    return()
+endif()
+
+# Find required dependencies
+find_package(et-common-libs REQUIRED COMPONENTS cm-umode)
+
+# Create imported targets for each library
+add_library(gp-sdk::etsoc_crt0 STATIC IMPORTED)
+set_target_properties(gp-sdk::etsoc_crt0 PROPERTIES
+    IMPORTED_LOCATION "@CMAKE_INSTALL_PREFIX@/lib/libetsoc_crt0.a"
+    INTERFACE_INCLUDE_DIRECTORIES "@CMAKE_INSTALL_PREFIX@/include/gp-sdk"
+    INTERFACE_COMPILE_OPTIONS "-fno-exceptions;-fno-rtti;-fno-unwind-tables;-fno-use-cxa-atexit;-fno-threadsafe-statics;-ffreestanding;-ftls-model=local-exec;-fno-extern-tls-init"
+    INTERFACE_LINK_LIBRARIES "gp-sdk::etgcc;gp-sdk::etm;gp-sdk::libcpp_throw_stub;gp-sdk::libc_stub;et-common-libs::cm-umode"
+)
+
+add_library(gp-sdk::etgcc STATIC IMPORTED)
+set_target_properties(gp-sdk::etgcc PROPERTIES
+    IMPORTED_LOCATION "@CMAKE_INSTALL_PREFIX@/lib/libetgcc.a"
+    INTERFACE_INCLUDE_DIRECTORIES "@CMAKE_INSTALL_PREFIX@/include/gp-sdk"
+    INTERFACE_COMPILE_OPTIONS "-mno-fdiv"
+)
+
+add_library(gp-sdk::etm STATIC IMPORTED)
+set_target_properties(gp-sdk::etm PROPERTIES
+    IMPORTED_LOCATION "@CMAKE_INSTALL_PREFIX@/lib/libetm.a"
+    INTERFACE_INCLUDE_DIRECTORIES "@CMAKE_INSTALL_PREFIX@/include/gp-sdk"
+    INTERFACE_COMPILE_OPTIONS "-mno-fdiv"
+)
+
+add_library(gp-sdk::libcpp_throw_stub STATIC IMPORTED)
+set_target_properties(gp-sdk::libcpp_throw_stub PROPERTIES
+    IMPORTED_LOCATION "@CMAKE_INSTALL_PREFIX@/lib/liblibcpp_throw_stub.a"
+    INTERFACE_LINK_LIBRARIES "et-common-libs::cm-umode"
+)
+
+add_library(gp-sdk::libc_stub STATIC IMPORTED)
+set_target_properties(gp-sdk::libc_stub PROPERTIES
+    IMPORTED_LOCATION "@CMAKE_INSTALL_PREFIX@/lib/liblibc_stub.a"
+)
+
+# Add matmul library target if it exists
+if(EXISTS "@CMAKE_INSTALL_PREFIX@/lib/libmatmul_f32_1024_512_512.a")
+add_library(gp-sdk::matmul_f32_1024_512_512 STATIC IMPORTED)
+set_target_properties(gp-sdk::matmul_f32_1024_512_512 PROPERTIES
+    IMPORTED_LOCATION "@CMAKE_INSTALL_PREFIX@/lib/libmatmul_f32_1024_512_512.a"
+    INTERFACE_INCLUDE_DIRECTORIES "@CMAKE_INSTALL_PREFIX@/include/gp-sdk/libautogen"
+    INTERFACE_LINK_LIBRARIES "gp-sdk::etsoc_crt0"
+)
+endif()
+
+# Create convenience target that includes all GP-SDK libraries
+add_library(gp-sdk::gp-sdk INTERFACE IMPORTED)
+set_target_properties(gp-sdk::gp-sdk PROPERTIES
+    INTERFACE_LINK_LIBRARIES "gp-sdk::etsoc_crt0"
+)

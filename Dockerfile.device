@@ -1,0 +1,53 @@
+# This dockerfile is an experimental approach to build et-kernel-dev image
+# using device/CMakeLists.txt in a single step.
+
+FROM ghcr.io/nekkoai/et-gnu-toolchain:0.1.0
+
+# Install build dependencies
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-suggests \
+    build-essential \
+    cmake \
+    ninja-build \
+    git \
+    python3 \
+    python3-pip \
+    make \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set working directory
+WORKDIR /workspace
+
+# Set environment variables
+ENV DEV_COMPILER=gcc8.2
+ENV TOOLCHAIN_ROOT=/opt/toolchain/gnu
+ENV RISCV_TOOLCHAIN_PREFIX=${TOOLCHAIN_ROOT}/bin/riscv64-unknown-elf-
+ENV ET_SDK_HOME=/opt/nekko/device
+ENV PATH=${TOOLCHAIN_ROOT}/bin:${PATH}
+
+# Copy RISC-V toolchain file to standard location
+RUN mkdir -p /opt/nekko/device/share/cmake
+COPY device/riscv-toolchain.cmake /opt/nekko/device/share/cmake/riscv-toolchain.cmake
+
+# Copy all device packages source code
+COPY device/ device/
+
+# Build all device packages using unified CMakeLists.txt
+RUN cd device && \
+    mkdir -p build && cd build && \
+    cmake .. \
+        -DCMAKE_TOOLCHAIN_FILE=/opt/nekko/device/share/cmake/riscv-toolchain.cmake \
+        -DCMAKE_INSTALL_PREFIX=/opt/nekko/device \
+        -DCMAKE_PREFIX_PATH="/opt/nekko/device" \
+        -DCMAKE_BUILD_TYPE=MinSizeRel \
+        -GNinja && \
+    ninja && \
+    ninja install
+
+# Verify installation
+RUN ls -la /opt/nekko/device/lib/ && \
+    ls -la /opt/nekko/device/share/gp-sdk/cmake/ && \
+    ls -la /opt/nekko/device/lib/cmake/et-common-libs/
+
+# Default command
+CMD ["/bin/bash"]

@@ -1,0 +1,12 @@
+@PACKAGE_INIT@
+
+# elfio is a header-only library
+include("${CMAKE_CURRENT_LIST_DIR}/elfioTargets.cmake")
+
+# Create the elfio::elfio alias if it doesn't exist
+if(NOT TARGET elfio::elfio)
+    add_library(elfio::elfio ALIAS elfio)
+endif()
+
+# Check that the targets exist
+check_required_components(elfio)

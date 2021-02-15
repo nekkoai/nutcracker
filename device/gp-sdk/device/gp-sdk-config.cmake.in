@@ -1,0 +1,102 @@
+@PACKAGE_INIT@
+
+# GP-SDK CMake configuration file
+# This file sets up imported targets for the GP-SDK libraries
+
+set(GP_SDK_VERSION "@PROJECT_VERSION@")
+
+# Include the targets file that defines the imported targets
+include("${CMAKE_CURRENT_LIST_DIR}/gp-sdk-targets.cmake")
+
+# Set up GP-SDK paths
+set(GP_SDK_LINKER_SCRIPT "@CMAKE_INSTALL_PREFIX@/share/gp-sdk/linker.ld" CACHE PATH "Path to GP-SDK linker script")
+set(GP_SDK_TOOLS_PATH "@CMAKE_INSTALL_PREFIX@/share/gp-sdk" CACHE PATH "Path to GP-SDK tools")
+
+# Include the original riscv_helpers.cmake (for GP-SDK internal tests)
+include("${CMAKE_CURRENT_LIST_DIR}/riscv_helpers.cmake")
+
+# Provide a clean, modern CMake function for building kernels with GP-SDK targets
+# This is the recommended way for external projects to build kernels
+function(gp_sdk_add_kernel TARGET_NAME)
+  set(options NO_INSTALL)
+  set(oneValueArgs INSTALL_DESTINATION)
+  set(multiValueArgs SOURCES)
+  cmake_parse_arguments(ARGS "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+  if(NOT DEFINED ARGS_INSTALL_DESTINATION)
+    set(ARGS_INSTALL_DESTINATION kernels)
+  endif()
+
+  if(NOT ADDRESS)
+    message(FATAL_ERROR "ADDRESS parameter is missing. Please provide a value (e.g: -DADDRESS:STRING=0x8005801000)")
+  endif()
+
+  # Calculate debug address
+  math(EXPR DEBUG_ADDRESS "${ADDRESS} + 0x1000" OUTPUT_FORMAT HEXADECIMAL)
+  message(STATUS "Base address used to relink (debug) ELFs -> ${DEBUG_ADDRESS}")
+
+  # Define linker script path
+  set(LINKER_SCRIPT_ABS_PATH ${GP_SDK_LINKER_SCRIPT})
+
+  # Math function wrapping for ETSoC-1 hardware limitations
+  set(WRAPPED_FUNC "-Wl,--wrap=__ieee754_sqrtf \
+                    -Wl,--wrap=__ieee754_powf -Wl,--wrap=__ieee754_pow -Wl,--wrap=pow   -Wl,--wrap=powf \
+                    -Wl,--wrap=__ieee754_atanhf -Wl,--wrap=__ieee754_atanh -Wl,--wrap=log1pf -Wl,--wrap=log1p  \
+                    -Wl,--wrap=__ieee754_asinf -Wl,--wrap=__ieee754_asin -Wl,--wrap=asinf -Wl,--wrap=asin \
+                    -Wl,--wrap=__ieee754_acosf -Wl,--wrap=__ieee754_acos -Wl,--wrap=acos \
+                    -Wl,--wrap=__ieee754_acoshf -Wl,--wrap=__ieee754_acosh -Wl,--wrap=acosh -Wl,--wrap=acoshf \
+                    -Wl,--wrap=logf -Wl,--wrap=log  -Wl,--wrap=__ieee754_logf -Wl,--wrap=__ieee754_log")
+
+  # Linker flags
+  if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(EXTRA_LINKER_OPTIONS "-Wno-unused-command-line-argument")
+  endif()
+
+  set(ELF_EXE_LINKER_FLAGS_BASE "-Wl,--no-relax -nostdlib -nostartfiles -Wl,--gc-sections -Wl,--emit-relocs -e _start ${EXTRA_LINKER_OPTIONS} ${WRAPPED_FUNC} -Wl,--start-group -lm -lgcc")
+  set(ELF_EXE_LINKER_FLAGS "${ELF_EXE_LINKER_FLAGS_BASE} -T ${LINKER_SCRIPT_ABS_PATH} -Wl,--defsym=BASE_ADDRESS=${ADDRESS}")
+  set(ELF_EXE_LINKER_FLAGS_DBG "${ELF_EXE_LINKER_FLAGS_BASE} -T ${LINKER_SCRIPT_ABS_PATH} -Wl,--defsym=BASE_ADDRESS=${DEBUG_ADDRESS}")
+
+  # Release target
+  add_executable(${TARGET_NAME} ${ARGS_SOURCES} ${ARGS_UNPARSED_ARGUMENTS})
+  target_link_libraries(${TARGET_NAME} gp-sdk::etsoc_crt0)
+  target_compile_features(${TARGET_NAME} PUBLIC cxx_std_17)
+  set_property(TARGET ${TARGET_NAME} PROPERTY ENABLE_EXPORTS 1)
+  set_target_properties(${TARGET_NAME} PROPERTIES
+    LINK_DEPENDS ${LINKER_SCRIPT_ABS_PATH}
+    LINK_FLAGS ${ELF_EXE_LINKER_FLAGS}
+  )
+
+  # Debug target
+  set(DEBUG_TARGET "${TARGET_NAME}_dbg")
+  add_executable(${DEBUG_TARGET} ${ARGS_SOURCES} ${ARGS_UNPARSED_ARGUMENTS})
+  target_link_libraries(${DEBUG_TARGET} gp-sdk::etsoc_crt0)
+  target_compile_features(${DEBUG_TARGET} PUBLIC cxx_std_17)
+  set_property(TARGET ${DEBUG_TARGET} PROPERTY ENABLE_EXPORTS 1)
+  set_target_properties(${DEBUG_TARGET} PROPERTIES
+    LINK_DEPENDS ${LINKER_SCRIPT_ABS_PATH}
+    LINK_FLAGS ${ELF_EXE_LINKER_FLAGS_DBG}
+  )
+
+  # Add instruction validation check
+  add_custom_command(TARGET ${DEBUG_TARGET}
+    POST_BUILD
+    COMMAND ${GP_SDK_TOOLS_PATH}/scripts/check_unimplemented_instructions.sh ${DEBUG_TARGET}
+  )
+
+  # Strip debug symbols from release build
+  if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_custom_command(TARGET ${TARGET_NAME}
+      POST_BUILD
+      COMMAND riscv64-unknown-elf-strip --strip-debug $<TARGET_FILE:${TARGET_NAME}>
+      COMMENT "Stripping debug symbols from ${TARGET_NAME}"
+    )
+  endif()
+
+  # Install targets if requested
+  if(NOT ARGS_NO_INSTALL)
+    install(TARGETS ${TARGET_NAME} ${DEBUG_TARGET} DESTINATION ${ARGS_INSTALL_DESTINATION})
+  endif()
+endfunction()
+
+# Check that all required components are found
+check_required_components(gp-sdk)
