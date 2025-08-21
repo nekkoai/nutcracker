@@ -22,6 +22,13 @@ build:
 	@echo "- et-kernel-dev:latest - Device libraries (GP-SDK device libs, etc.)"
 	@echo "- et-kernel-examples:latest - Final image with launchers and kernels"
 
+# Build GGML compute kernels
+ggml-kernels: build
+	@echo "Building GGML compute kernels..."
+	cd ggml_kernels && docker build -t et-ggml-kernels:latest .
+	@echo "GGML kernels built successfully!"
+	@echo "- et-ggml-kernels:latest - GGML compute kernels for ET hardware"
+
 # Open shell with hardware access for debugging
 hardware-shell:
 	@echo "Opening interactive shell with ET-SoC hardware access..."
