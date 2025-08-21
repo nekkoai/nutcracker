@@ -29,6 +29,13 @@ ggml-kernels: build
 	@echo "GGML kernels built successfully!"
 	@echo "- et-ggml-kernels:latest - GGML compute kernels for ET hardware"
 
+# Build GGML bare metal kernels (no GP-SDK dependencies)
+ggml-kernels-bm: build
+	@echo "Building GGML bare metal kernels..."
+	cd ggml_kernels-bm && docker build -t et-ggml-kernels-bm:latest .
+	@echo "GGML bare metal kernels built successfully!"
+	@echo "- et-ggml-kernels-bm:latest - GGML bare metal kernels for ET hardware"
+
 # Open shell with hardware access for debugging
 hardware-shell:
 	@echo "Opening interactive shell with ET-SoC hardware access..."
