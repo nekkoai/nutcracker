@@ -4,6 +4,7 @@ FROM et-kernel-dev:latest AS builder
 WORKDIR /workspace
 
 COPY src/ src/
+COPY scripts/ scripts/
 COPY CMakeLists.txt .
 
 RUN mkdir -p build && cd build && \

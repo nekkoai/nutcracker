@@ -18,6 +18,7 @@ set(DEBUG_ADDRESS "0x8005802000")
 set(KERNELS
     mul_f32
     mul_mat_q8_0_f32
+    rope_f32
 )
 
 # Function to create bare metal kernel
@@ -44,7 +45,9 @@ function(create_bare_metal_kernel KERNEL_NAME)
             -Wl,--gc-sections
             -o ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL_NAME}.elf
             ${CMAKE_CURRENT_SOURCE_DIR}/src/${KERNEL_NAME}.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/math.c
         COMMAND ${CMAKE_STRIP} --strip-debug ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL_NAME}.elf
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_unimplemented_instructions.sh ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL_NAME}.elf
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
         COMMENT "Building bare metal kernel: ${KERNEL_NAME}"
         VERBATIM
@@ -72,6 +75,8 @@ function(create_bare_metal_kernel KERNEL_NAME)
             -Wl,--gc-sections
             -o ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL_NAME}.elf_dbg
             ${CMAKE_CURRENT_SOURCE_DIR}/src/${KERNEL_NAME}.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/math.c
+        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_unimplemented_instructions.sh ${CMAKE_CURRENT_BINARY_DIR}/${KERNEL_NAME}.elf_dbg
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
         COMMENT "Building bare metal kernel debug: ${KERNEL_NAME}"
         VERBATIM
