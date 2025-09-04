@@ -17,6 +17,7 @@ set(DEBUG_ADDRESS "0x8005802000")
 # Define kernel list
 set(KERNELS
     mul_f32
+    mul_mat_q8_0_f32
 )
 
 # Function to create bare metal kernel
