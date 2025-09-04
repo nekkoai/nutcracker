@@ -1,0 +1,60 @@
+# Multi-stage build for GGML kernel tools
+# Stage 1: Build kernels using device toolchain
+FROM et-kernel-dev:latest AS kernel-builder
+WORKDIR /workspace
+COPY src/ src/
+COPY CMakeLists.txt .
+RUN mkdir -p build && cd build && \
+    cmake .. \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/nekko/ggml \
+        -DADDRESS:STRING=0x8005801000 && \
+    make -j$(nproc) && \
+    mkdir -p /tmp/kernels && \
+    cp *.elf *.elf_dbg /tmp/kernels/
+
+# Stage 2: Build launcher tools using host toolchain
+FROM et-runtime-dev:latest AS tool-builder
+WORKDIR /workspace
+COPY tools/ tools/
+RUN mkdir -p tools/build && cd tools/build && \
+    cmake .. \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_PREFIX_PATH="/opt/nekko/host;/usr;/usr/local" && \
+    make -j$(nproc) && \
+    mkdir -p /tmp/tools && \
+    cp test_* /tmp/tools/
+
+# Stage 3: Final runtime image with both kernels and tools
+FROM ubuntu:22.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+    libgoogle-glog0v5 \
+    libunwind8 \
+    liblz4-1 \
+    libboost-system1.74.0 \
+    libboost-filesystem1.74.0 \
+    libevent-2.1-7 \
+    libssl3 \
+    libdouble-conversion3 \
+    libfmt8 \
+    libjemalloc2 \
+    libzstd1 \
+    libbz2-1.0 \
+    libsnappy1v5 \
+    libsodium23 \
+    libfftw3-single3 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy runtime libraries from host image
+COPY --from=et-runtime-dev:latest /opt/nekko/host/lib/ /opt/nekko/host/lib/
+COPY --from=et-runtime-dev:latest /usr/local/lib/ /usr/local/lib/
+
+# Copy built artifacts
+COPY --from=kernel-builder /tmp/kernels/ /opt/nekko/ggml/kernels/
+COPY --from=tool-builder /tmp/tools/ /opt/nekko/ggml/tools/
+
+# Set up library paths
+ENV LD_LIBRARY_PATH=/opt/nekko/host/lib:/usr/local/lib:$LD_LIBRARY_PATH
+
+WORKDIR /opt/nekko/ggml
+CMD ["/bin/bash"]
