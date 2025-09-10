@@ -13,7 +13,7 @@ endif()
 
 # Define kernel list
 set(KERNELS
-    mul_f32
+    el_map_f32
     mul_mat_q8_0_f32
     rope_f32
     rms_norm_f32
