@@ -6,24 +6,8 @@
 #include <stdint.h>
 #include "ggml_tensor.h"
 #include "common_utils.h"
+#include "math.h"
 
-// Simple float division implementation (since we build with -nostdlib)
-static inline float et_fdiv(float a, float b) {
-    float d;
-    unsigned long temp;
-    
-    __asm__ volatile (
-        "mova.x.m  %[temp]              \n\t"
-        "mov.m.x   m0, x0, 1            \n\t"
-        "frcp.ps   %[d], %[b]           \n\t"
-        "fmul.s    %[d], %[d], %[a]     \n\t"
-        "mova.m.x  %[temp]              \n\t"
-        : [temp] "=&r"(temp), [d] "=&f"(d)
-        : [a] "f"(a), [b] "f"(b)
-    );
-    
-    return d;
-}
 
 // ROPE constants (matching GGML definitions)
 #define GGML_ROPE_TYPE_NEOX 2
@@ -89,27 +73,6 @@ static inline float et_cosf(float x) {
     const float x6 = x4 * x2;
     
     return 1.0f - (x2 * et_fdiv(1.0f, 2.0f)) + (x4 * et_fdiv(1.0f, 24.0f)) - (x6 * et_fdiv(1.0f, 720.0f));
-}
-
-// Fast power function using ET hardware vector instructions
-// Implements pow(base, exp) = exp(exp * ln(base)) using FLOG.PS and FEXP.PS
-static inline float fast_powf(float base, float exp) {
-    // Use ET hardware instructions following DNN library pattern:
-    // pow(base, exp) = exp(exp * ln(base))
-    float result;
-    unsigned long temp;
-    
-    __asm__ volatile (
-        "mova.x.m  %[temp]              \n\t"  // Save current mask state
-        "mov.m.x   m0, x0, 1            \n\t"  // Set mask register m0 to enable element 0
-        "flog.ps %[result], %[base]     \n\t"  // result = ln(base)
-        "fmul.s %[result], %[result], %[exp]\n\t"  // result = ln(base) * exp
-        "fexp.ps %[result], %[result]   \n\t"  // result = exp(ln(base) * exp) = base^exp
-        "mova.m.x  %[temp]              \n\t"  // Restore mask state
-        : [temp] "=&r"(temp), [result] "=&f"(result)
-        : [base] "f"(base), [exp] "f"(exp)
-    );
-    return result;
 }
 
 // Assembly startup trampoline
@@ -216,7 +179,7 @@ int entry_point(struct ggml_et_rope_params* params, void* env) {
                            start_unit + units_per_thread;
         
         // Pre-calculate theta_scale
-        const float theta_scale = fast_powf(freq_base, et_fdiv(-2.0f, (float)n_dims));
+        const float theta_scale = powf(freq_base, et_fdiv(-2.0f, (float)n_dims));
         
         for (int64_t unit = start_unit; unit < end_unit; unit++) {
             // Map work unit back to coordinates
@@ -303,7 +266,7 @@ int entry_point(struct ggml_et_rope_params* params, void* env) {
                                 start_cacheline + cachelines_per_thread;
         
         // Pre-calculate theta_scale
-        const float theta_scale = fast_powf(freq_base, et_fdiv(-2.0f, (float)n_dims));
+        const float theta_scale = powf(freq_base, et_fdiv(-2.0f, (float)n_dims));
         
         for (int64_t cl = start_cacheline; cl < end_cacheline; cl++) {
             float* cacheline_dst = dst_data + cl * elements_per_cacheline;
